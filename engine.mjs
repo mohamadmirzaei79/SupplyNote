@@ -51,5 +51,11 @@ export function answer(data,model,question,context=null) {
     }
   }else parts.push('I can check stock shortages, inbound purchase orders and inventory balances. Include an item name or SKU to narrow the answer.');
   const end=performance.now();
-  return {text:parts.join('\n\n'),sources:[...sources],context:key||(intent==='risk'?plans.filter(r=>r.gap).sort((a,b)=>b.gap-a.gap)[0]?.item.sku:null)||null,trace:{id:crypto.randomUUID(),intent,confidence,routeMs:classified-start,queryMs:end-classified,totalMs:end-start}};
+  const nextContext=key||(intent==='risk'?plans.filter(r=>r.gap).sort((a,b)=>b.gap-a.gap)[0]?.item.sku:null)||null;
+  const followups=nextContext && intent!=='unknown'
+    ? [intent==='inbound'?'Show stock position for '+nextContext:'When does it arrive?']
+    : [];
+  return {text:parts.join('\n\n'),sources:[...sources],context:nextContext,followups,
+    trace:{id:crypto.randomUUID(),intent,confidence,contextUsed:Boolean(key&&context&&!match&&!mentioned),
+      routeMs:classified-start,queryMs:end-classified,totalMs:end-start}};
 }

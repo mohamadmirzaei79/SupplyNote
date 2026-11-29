@@ -1,0 +1,5 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+pipecat-ai==0.0.108
+qdrant-client==1.16.2
+langfuse>=4.7,<5
