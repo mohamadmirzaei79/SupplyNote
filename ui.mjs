@@ -5,9 +5,7 @@ const api=new URLSearchParams(location.search).has('api');
 let data,model,context=null;
 const requests=[];
 const ms=n=>n.toFixed(2)+' ms';
-let selected=0;
 function inspect(index){
-  selected=index;
   const r=requests[index];
   $('traceTitle').textContent='Request '+(index+1);
   const stats=element('dl');
@@ -74,7 +72,30 @@ try{
   [data,model]=await Promise.all([json(api?'./api/snapshot':'./erp.json'),api?null:json('./model.json')]);if(api)$('mode').textContent='ERP snapshot · API mode';
   const plans=data.items.map(i=>project(data,i)).sort((a,b)=>b.gap-a.gap||a.item.name.localeCompare(b.item.name));$('warehouse').textContent=data.warehouse+' · Planning snapshot · '+data.asOf;
   $('gap').textContent=plans.reduce((s,r)=>s+r.gap,0);$('risk').textContent=plans.filter(p=>p.gap).length+' / '+plans.length;$('inbound').textContent=new Set(data.orders.filter(o=>o.type==='purchase').map(o=>o.id.split('/')[0])).size;
-  for(const p of plans){const b=element('button'),label=element('span');label.append(element('b',p.item.name),element('span',p.item.sku+' · '+p.item.family,'code'));b.append(label,element('span',p.gap?p.gap+' short':'Covered','pill'+(p.gap?' short':'')));b.dataset.sku=p.item.sku;b.onclick=()=>select(p);$('items').append(b)}select(plans[0]);
+  let current;
+  function choose(plan){
+    current=plan;
+    $('plan-detail').hidden=!plan;
+    $('plan-empty').hidden=Boolean(plan);
+    if(plan)select(plan);
+  }
+  function filterParts(){
+    const query=$('part-search').value.trim().toLowerCase();
+    const visible=plans.filter(p=>(!$('at-risk').checked||p.gap>0)&&
+      [p.item.name,p.item.sku,p.item.family].some(value=>String(value).toLowerCase().includes(query)));
+    const buttons=visible.map(p=>{
+      const b=element('button'),label=element('span');
+      label.append(element('b',p.item.name),element('span',p.item.sku+' · '+p.item.family,'code'));
+      b.append(label,element('span',p.gap?p.gap+' short':'Covered','pill'+(p.gap?' short':'')));
+      b.dataset.sku=p.item.sku;b.onclick=()=>choose(p);return b;
+    });
+    $('items').replaceChildren(...buttons);
+    $('part-results').textContent=visible.length+' of '+plans.length+' parts';
+    choose(visible.find(p=>p===current)||visible[0]);
+  }
+  $('part-search').addEventListener('input',filterParts);
+  $('at-risk').addEventListener('change',filterParts);
+  filterParts();
   render();
   $('probe').disabled=false;
   $('probe').onclick=async()=>{
