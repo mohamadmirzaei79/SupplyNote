@@ -29,7 +29,31 @@ node server.mjs
 
 Open http://127.0.0.1:8080 for the API-backed desk. To inspect the metrics, send a question in the desk and open http://127.0.0.1:8080/metrics. The public GitHub Pages version runs entirely in the browser.
 
-## Import an ERPNext export
+## Run the AI evidence pipeline
+
+Use a separate Python 3.12 environment. Start the pipeline and Node server in two terminals:
+
+```sh
+python -m pip install -r orchestration/requirements.txt
+python -m unittest orchestration.test_pipeline -v
+python -m uvicorn orchestration.service:app --host 127.0.0.1 --port 8091
+```
+
+```sh
+SUPPLYNOTE_PIPELINE_URL=http://127.0.0.1:8091 node server.mjs
+```
+
+In PowerShell, set `$env:SUPPLYNOTE_PIPELINE_URL='http://127.0.0.1:8091'` before running Node. If you use a custom snapshot, set the same `ERP_SNAPSHOT` on both processes. The pipeline verifies the snapshot hash before ranking evidence.
+
+1. Ask **Which items will run short?** and select the suggested **When does it arrive?** follow-up.
+2. The planner applies the previous item context, evaluates the order ledger, and passes its evidence IDs to a Pipecat text pipeline. A Qdrant collection retrieves candidates using normalized hashed word vectors. A second stage ranks them using vector similarity, lexical coverage, item context, and the types of documents relevant to the current intent.
+3. Inspect the ranked records and open the Observability tab to see the two stage durations and the Langfuse trace ID when enabled.
+
+ERP quantities and citations come from the planning engine. The reranker prioritizes the evidence shown to the reviewer. The local vectors and reranker use reproducible scoring and require no model downloads. The Pipecat pipeline processes text.
+
+To enable Langfuse tracing, set `SUPPLYNOTE_LANGFUSE=1` and configure `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_BASE_URL` on the Python process. For a compatible self-hosted v3 server, use Langfuse 3.63.0 or later with the Python v4 SDK. Traces contain intent labels, a follow-up flag, candidate counts, and timing. Questions, supplier names, document text, and order identifiers stay local. The HTTP services default to loopback.
+
+## Import ERPNext v16 data
 
 Prepare a JSON object with arrays named `Bin`, `Sales Order` and `Purchase Order`, including each order's child items. See [the importer](import_erpnext.py) for field mapping. It selects a warehouse, uses remaining open quantities in stock units, and moves overdue lines to the snapshot date. Provide the actual export date.
 
@@ -38,6 +62,14 @@ python import_erpnext.py export.json --warehouse "Central stores" --as-of 2026-0
 ERP_SNAPSHOT=local-snapshot.json node server.mjs
 ```
 
-The importer reads saved documents. Keep private exports outside the public repository. The local server defaults to loopback and has no authentication layer.
+An operator of a Frappe/ERPNext v16 Bench can also read a site directly. From the Bench directory, run:
+
+```sh
+./env/bin/python /path/to/SupplyNote/import_erpnext.py \
+  --site erp.example.local --warehouse "Central stores - CW" \
+  --as-of 2026-11-29 --output /path/outside/repo/warehouse.json
+```
+
+The direct export reads the selected warehouse, saved bins, and submitted sales and purchase lines using the Bench database connection. Keep exports outside the public repository.
 
 To retrain the bundled classifier, install scikit-learn and run `python train.py`. Its exported vocabulary and log probabilities are shared by both runtimes.
