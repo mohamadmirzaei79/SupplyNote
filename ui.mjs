@@ -1,4 +1,4 @@
-import {answer,project,dayLabel} from './engine.mjs';
+import {answer,project,dayLabel} from './engine.mjs?v=orch1';
 const $=id=>document.getElementById(id);
 const element=(tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text||'';if(cls)el.className=cls;return el};
 const api=new URLSearchParams(location.search).has('api');
@@ -10,6 +10,15 @@ function inspect(index){
   $('traceTitle').textContent='Request '+(index+1);
   const stats=element('dl');
   for(const [label,value] of [['Response',ms(r.elapsed)],['Intent routing',ms(r.routeMs)],['ERP lookup',ms(r.queryMs)],['Intent',r.intent]])stats.append(element('dt',label),element('dd',value));
+  if(r.contextUsed)stats.append(element('dt','Follow-up'),element('dd','Previous item carried forward'));
+  const pipeline=r.orchestration;
+  if(pipeline?.status==='unavailable'){
+    stats.append(element('dt','Evidence pipeline'),element('dd','Unavailable · ERP result retained'));
+  }else if(pipeline){
+    for(const [label,value] of [['Qdrant retrieval',ms(pipeline.stages['qdrant-retrieval'])],
+      ['Evidence rerank',ms(pipeline.stages['evidence-rerank'])],['Candidates',String(pipeline.candidateCount)],
+      ['Langfuse trace',pipeline.traceId||'Tracing off']])stats.append(element('dt',label),element('dd',value));
+  }
   $('details').replaceChildren(element('b',r.question),stats,element('div',r.time+' · '+r.origin),element('code',r.id));
   for(const b of document.querySelectorAll('[data-request]'))b.setAttribute('aria-pressed',Number(b.dataset.request)===index);
 }
@@ -64,7 +73,23 @@ async function ask(q,origin="Chat"){
   const form=document.querySelector('#assistant form');if(form.dataset.busy||!q.trim())return;form.dataset.busy='true';
   const started=performance.now();
   try{const r=api?await json('./api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,context:origin==="Chat"?context:null})}):answer(data,model,q,origin==="Chat"?context:null);
-    if(origin==="Chat")context=r.context;const box=element('div','','bubble'),refs=element('div','','sources');refs.append(...r.sources.map(source));box.append(element('h3',origin==='Chat'?q:'Test query · '+q),element('p',r.text),refs);$('history').append(box);if(origin==='Chat')$('question').value='';
+    if(origin==="Chat")context=r.context;const box=element('div','','bubble'),refs=element('div','','sources');refs.append(...r.sources.map(source));box.append(element('h3',origin==='Chat'?q:'Test query · '+q),element('p',r.text),refs);
+    const ranked=r.trace.orchestration?.evidence;
+    if(ranked?.length){
+      const links=element('div','','sources');
+      links.append(...ranked.map(record=>{
+        const b=source(record.id);b.title='Rerank score: '+record.rerankScore;return b;
+      }));
+      box.append(element('small','Ranked evidence · Pipecat / Qdrant'),links);
+    }
+    $('history').append(box);
+    if(origin==='Chat'){
+      $('question').value='';
+      const suggestions=(r.followups||[]).map(prompt=>{
+        const b=element('button',prompt);b.type='button';b.onclick=()=>ask(prompt);return b;
+      });
+      $('followups').replaceChildren(...suggestions);
+    }
     requests.push({...r.trace,question:q,origin,time:new Date().toLocaleTimeString(),elapsed:performance.now()-started});render();
   }catch(e){$('error').textContent=e.message}finally{delete form.dataset.busy}
 }
