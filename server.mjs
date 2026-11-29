@@ -1,11 +1,32 @@
 import http from 'node:http';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {answer} from './engine.mjs';
 const local=name=>new URL(name,import.meta.url);
-const data=JSON.parse(await readFile(process.env.ERP_SNAPSHOT||local('erp.json')));
+const snapshot=await readFile(process.env.ERP_SNAPSHOT||local('erp.json'));
+const data=JSON.parse(snapshot);
+const fingerprint=createHash('sha256').update(snapshot).digest('hex');
+const pipeline=process.env.SUPPLYNOTE_PIPELINE_URL
+  ? new URL('/evidence',process.env.SUPPLYNOTE_PIPELINE_URL)
+  : null;
 const model=JSON.parse(await readFile(local('model.json')));
 const counts=new Map(), buckets=[.0001,.001,.01,.1,1], hits=buckets.map(()=>0);
 let total=0,sum=0,errors=0;
+async function attachEvidence(result, question){
+ if(!pipeline||!result.sources.length)return;
+ try{
+  const response=await fetch(pipeline,{
+   method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(9000),
+   body:JSON.stringify({snapshot:fingerprint,question,intent:result.trace.intent,
+    context:result.context,carried_context:result.trace.contextUsed,sources:result.sources}),
+  });
+  if(!response.ok)throw Error('Evidence unavailable');
+  result.trace.orchestration=await response.json();
+ }catch{
+  result.trace.orchestration={status:'unavailable'};
+  errors++;
+ }
+}
 function metrics(){
  const rows=['# TYPE supplynote_answers_total counter',...Array.from(counts,([k,v])=>'supplynote_answers_total{intent="'+k+'"} '+v),'# TYPE supplynote_errors_total counter','supplynote_errors_total '+errors,'# TYPE supplynote_answer_seconds histogram'];
  buckets.forEach((b,i)=>rows.push('supplynote_answer_seconds_bucket{le="'+b+'"} '+hits[i]));
@@ -24,7 +45,10 @@ http.createServer(async(req,res)=>{
   let size=0,chunks=[];for await(const chunk of req){size+=chunk.length;if(size>4096){errors++;return send(413,'text/plain','Request too large')}chunks.push(chunk)}
   let body;try{body=JSON.parse(Buffer.concat(chunks))}catch{errors++;return send(400,'text/plain','Invalid JSON')}
   if(typeof body?.question!=='string'||!body.question.trim()||body.question.length>360||(body.context!=null&&!data.items.some(i=>i.sku===body.context))){errors++;return send(400,'text/plain','Invalid question or item')}
-  const r=answer(data,model,body.question,body.context),sec=r.trace.totalMs/1000;counts.set(r.trace.intent,(counts.get(r.trace.intent)||0)+1);total++;sum+=sec;buckets.forEach((b,i)=>{if(sec<=b)hits[i]++});return send(200,'application/json',JSON.stringify(r));
+  const started=performance.now(),r=answer(data,model,body.question,body.context);
+  await attachEvidence(r,body.question);
+  const sec=(performance.now()-started)/1000;
+  counts.set(r.trace.intent,(counts.get(r.trace.intent)||0)+1);total++;sum+=sec;buckets.forEach((b,i)=>{if(sec<=b)hits[i]++});return send(200,'application/json',JSON.stringify(r));
  }send(404,'text/plain','Unknown route');
  }catch{errors++;send(500,'text/plain','Request failed')}
 }).listen(Number(process.env.PORT||8080),process.env.HOST||'127.0.0.1');
