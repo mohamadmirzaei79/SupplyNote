@@ -1,0 +1,8 @@
+[
+  {"question":"Which sales orders are short for AX-240?","intent":"risk","citations":["BIN-001","SO-2041","PO-1083","SO-2047"],"includes":["SO-2041","18 units"]},
+  {"question":"When does it arrive for this item?","context":"AX-240","intent":"inbound","citations":["PO-1083"],"includes":["Vector Motion","48 units"]},
+  {"question":"Show the next receipt for control board","context":"AX-240","intent":"inbound","citations":["PO-1091"],"includes":["Circuit House","32 units"]},
+  {"question":"How many are on hand for bearing kit?","intent":"balance","citations":["BIN-002","SO-2052","PO-1095"],"includes":["75 units on hand","53 projected"]},
+  {"question":"Which items will run short for VL-075?","intent":"risk","citations":["BIN-004","SO-2063","PO-1102"],"includes":["Supply covers the recorded demand"]},
+  {"question":"Compose a sonnet","intent":"unknown","citations":[],"includes":["I can check stock shortages"]}
+]

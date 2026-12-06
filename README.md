@@ -1,5 +1,7 @@
 # SupplyNote
 
+Run `node evaluation.mjs` to score six labeled questions against the bundled ERP snapshot. The JSON report checks intent, exact cited record IDs and expected answer fragments for each question. It covers follow-up context, an explicit SKU change and an unsupported request. A mismatch exits with status 1. These are regression cases for the sample inventory.
+
 An inventory planning desk where a buyer can spot a shortage, ask when stock will arrive, and inspect the ERP records and execution trace behind the answer.
 
 [Open the interactive demo](https://mohamadmirzaei79.github.io/SupplyNote/)

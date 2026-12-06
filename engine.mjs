@@ -35,7 +35,10 @@ export function answer(data,model,question,context=null) {
   if(intent==='risk'){
     const risks=plans.filter(r=>r.gap>0).sort((a,b)=>b.gap-a.gap);
     for(const r of risks){
-      parts.push(r.item.name+' ('+r.item.sku+') first falls below zero on '+dayLabel(data,r.breach.day)+' at '+r.breach.id+'. Peak shortage: '+r.gap+' units.');
+      const onset = r.item.qty < 0
+        ? ' starts below zero in '+r.item.bin
+        : ' first falls below zero on '+dayLabel(data,r.breach.day)+' at '+r.breach.id;
+      parts.push(r.item.name+' ('+r.item.sku+')'+onset+'. Peak shortage: '+r.gap+' units.');
     }
     if(!risks.length)parts.push('Supply covers the recorded demand for the selected item(s) in this snapshot.');
     for(const r of risks.length?risks:plans){sources.add(r.item.bin);r.events.forEach(o=>sources.add(o.id));}
