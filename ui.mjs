@@ -82,6 +82,10 @@ async function ask(q,origin="Chat"){
       }));
       box.append(element('small','Ranked evidence · Pipecat / Qdrant'),links);
     }
+    const contract = element('details');
+    contract.append(element('summary','Tool response'),element('pre',
+      JSON.stringify({text:r.text,context:r.context,sources:r.sources},null,2)));
+    box.append(contract);
     $('history').append(box);
     if(origin==='Chat'){
       $('question').value='';

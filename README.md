@@ -1,5 +1,9 @@
 # SupplyNote
 
+## Connect an MCP client
+
+Start the API with `node server.mjs`, then install `python -m pip install -r requirements-mcp.txt` in a Python 3.10+ environment. In your MCP client's stdio configuration, set the command to that environment's Python and the argument to the absolute path of `mcp_inventory.py`. The tool `ask_inventory` reads from the local API and returns answer text, item context and cited ERP document IDs. Set `SUPPLYNOTE_URL` to use another instance. Try “Which items will run short?”, then pass the returned SKU as context for “When does it arrive?”. The browser assistant exposes the same result fields under **Tool response**.
+
 Run `node evaluation.mjs` to score six labeled questions against the bundled ERP snapshot. The JSON report checks intent, exact cited record IDs and expected answer fragments for each question. It covers follow-up context, an explicit SKU change and an unsupported request. A mismatch exits with status 1. These are regression cases for the sample inventory.
 
 An inventory planning desk where a buyer can spot a shortage, ask when stock will arrive, and inspect the ERP records and execution trace behind the answer.
